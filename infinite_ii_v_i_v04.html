@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Infinite ii–V–I Generator</title>
+<style>
+  :root{
+    --paper:#ffffff;
+    --ink:#111111;
+    --muted:#666666;
+    --line:#d8d8d8;
+    --soft:#f6f6f6;
+    --ii:#eaf2ff;
+    --v:#fff3dc;
+    --i:#eaf8ec;
+    --pivot:#f6eafd;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family: Georgia, 'Times New Roman', serif;
+    background:var(--paper);
+    color:var(--ink);
+    line-height:1.5;
+  }
+  .wrap{
+    max-width:1100px;
+    margin:0 auto;
+    padding:34px 20px 56px;
+  }
+  header{
+    border-bottom:2px solid var(--ink);
+    padding-bottom:18px;
+    margin-bottom:24px;
+  }
+  h1{
+    margin:0 0 6px;
+    font-size:clamp(32px,5vw,58px);
+    line-height:1;
+    letter-spacing:-0.04em;
+    font-weight:500;
+  }
+  .subtitle{
+    max-width:780px;
+    color:var(--muted);
+    font-size:16px;
+  }
+  .panel{
+    border:1px solid var(--line);
+    background:#fff;
+    padding:18px;
+    margin:18px 0;
+  }
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:14px;
+  }
+  label{
+    display:block;
+    font-size:13px;
+    color:#333;
+    margin-bottom:6px;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  input[type="range"]{width:100%;}
+  input[type="number"], select{
+    width:100%;
+    border:1px solid var(--line);
+    padding:9px;
+    font-size:15px;
+    background:#fff;
+    color:#111;
+  }
+  .value{
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color:var(--muted);
+    font-size:12px;
+  }
+  .buttons{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:14px;
+  }
+  button{
+    border:1px solid #111;
+    background:#fff;
+    color:#111;
+    padding:10px 14px;
+    cursor:pointer;
+    font-weight:700;
+    font-family: system-ui, -apple-system, sans-serif;
+    border-radius:0;
+  }
+  button:hover{background:#111;color:#fff;}
+  button.primary{background:#111;color:#fff;}
+  button.primary:hover{background:#fff;color:#111;}
+  button.play{background:#eaf8ec;}
+  button.oompah{background:#fff3dc;}
+  button.bossa{background:#eaf2ff;}
+  button.stop{background:#f3f3f3;}
+  .progression{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:12px;
+  }
+  .chord{
+    border:1px solid #222;
+    padding:8px 10px;
+    min-width:82px;
+    text-align:center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    transition:transform .1s, outline .1s;
+  }
+  .chord .symbol{font-size:17px;font-weight:800;}
+  .chord .role{font-size:11px;color:#555;margin-top:2px;}
+  .chord.ii{background:var(--ii);}
+  .chord.V{background:var(--v);}
+  .chord.I{background:var(--i);}
+  .chord.pivot{background:var(--pivot);}
+  .chord.active{
+    outline:3px solid #111;
+    transform:translateY(-2px);
+  }
+  .explanation{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
+    gap:14px;
+  }
+  .rule{
+    border-left:4px solid #111;
+    background:var(--soft);
+    padding:12px;
+    font-size:14px;
+  }
+  .rule strong{display:block;margin-bottom:4px;}
+  .status{
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size:13px;
+    color:#333;
+    margin-top:12px;
+  }
+  footer{
+    margin-top:44px;
+    padding-top:22px;
+    border-top:1px solid #bbb;
+    text-align:center;
+    font-size:12px;
+    color:#666;
+    line-height:1.7;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Infinite ii–V–I Generator</h1>
+  <div class="subtitle">A probabilistic harmonic engine: ii always moves to V; V either resolves or pivots chromatically; I becomes a new ii or a chromatic iiø. Playback includes block chords, oom-pah, and bossa with phrase-resetting 3–2 clave.</div>
+</header>
+
+<section class="panel">
+  <div class="grid">
+    <div>
+      <label>Starting tonic</label>
+      <select id="startKey"></select>
+    </div>
+    <div>
+      <label>Number of chords</label>
+      <input id="length" type="number" min="6" max="128" value="36" />
+    </div>
+    <div>
+      <label>V resolves to true I probability <span class="value" id="resolveVal"></span></label>
+      <input id="resolveProb" type="range" min="0" max="100" value="70" />
+    </div>
+    <div>
+      <label>I becomes minor ii probability <span class="value" id="minorVal"></span></label>
+      <input id="minorProb" type="range" min="0" max="100" value="65" />
+    </div>
+    <div>
+      <label>Tempo</label>
+      <input id="tempo" type="number" min="50" max="220" value="112" />
+    </div>
+  </div>
+  <div class="buttons">
+    <button class="primary" id="generateBtn">Generate progression</button>
+    <button class="play" id="chordsBtn">Play chords</button>
+    <button class="oompah" id="oompahBtn">Play oom-pah</button>
+    <button class="bossa" id="bossaBtn">Play bossa clave</button>
+    <button class="stop" id="stopBtn">Stop</button>
+  </div>
+  <div class="status" id="status">Ready.</div>
+</section>
+
+<section class="panel">
+  <h2>Progression</h2>
+  <div class="progression" id="progression"></div>
+</section>
+
+<section class="panel explanation">
+  <div class="rule"><strong>ii → V</strong>Major ii chords move to dominant 7. Minor iiø chords move to altered dominant 7b9.</div>
+  <div class="rule"><strong>V → I or chromatic new I</strong>A dominant can resolve up a fourth/down a fifth to a true I, or rise by half step into a new chromatic tonic area.</div>
+  <div class="rule"><strong>I → new ii</strong>The I chord can darken into minor 7 and become the new ii, continuing the chain.</div>
+  <div class="rule"><strong>I → iiø + half step</strong>The I chord can rise a half step and become a half-diminished ii, opening a minor iiø–V–i path.</div>
+  <div class="rule"><strong>Bossa rule</strong>Whenever the progression reaches a new ii or iiø, the 3–2 clave-like chord pattern restarts.</div>
+</section>
+
+<footer>
+  <div>Infinite ii–V–I Generator</div>
+  <div>A Harmonic Exploration by Christopher Vu</div>
+  <div>Version 0.4</div>
+  <div>Latest Iteration: June 11, 2026</div>
+</footer>
+</div>
+
+<script>
+const NOTES = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const NOTE_TO_PC = Object.fromEntries(NOTES.map((n,i)=>[n,i]));
+const progressionEl = document.getElementById('progression');
+const statusEl = document.getElementById('status');
+let progression = [];
+let audioCtx = null;
+let timers = [];
+let activeIndex = -1;
+
+function mod(n,m){ return ((n % m) + m) % m; }
+function pcName(pc){ return NOTES[mod(pc,12)]; }
+function t(pc, semi){ return mod(pc + semi, 12); }
+function rand(){ return Math.random(); }
+function chordSymbol(ch){ return pcName(ch.root) + ch.quality; }
+
+function initControls(){
+  const select = document.getElementById('startKey');
+  NOTES.forEach((n,i)=>{
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = n;
+    if(i===0) opt.selected = true;
+    select.appendChild(opt);
+  });
+  updateValues();
+}
+function updateValues(){
+  document.getElementById('resolveVal').textContent = document.getElementById('resolveProb').value + '%';
+  document.getElementById('minorVal').textContent = document.getElementById('minorProb').value + '%';
+}
+
+document.getElementById('resolveProb').addEventListener('input', updateValues);
+document.getElementById('minorProb').addEventListener('input', updateValues);
+
+function initialState(){
+  const key = Number(document.getElementById('startKey').value);
+  return { role:'ii', root:t(key,2), key, quality:'m7', label:'ii' };
+}
+
+function nextChord(state){
+  const resolveProb = Number(document.getElementById('resolveProb').value)/100;
+  const minorProb = Number(document.getElementById('minorProb').value)/100;
+
+  if(state.role === 'ii'){
+    return {
+      role:'V',
+      root:t(state.root,5),
+      key:state.key,
+      quality: state.quality === 'm7b5' ? '7b9' : '7',
+      label:'V'
+    };
+  }
+
+  if(state.role === 'V'){
+    if(rand() < resolveProb){
+      // True dominant resolution: V root up fourth/down fifth.
+      const newI = t(state.root,5);
+      const minorArrival = state.quality === '7b9';
+      return {
+        role:'I',
+        root:newI,
+        key:newI,
+        quality: minorArrival ? 'm' : 'maj7',
+        label: minorArrival ? 'i resolved' : 'I resolved'
+      };
+    } else {
+      // Chromatic pivot: dominant root rises half step and is treated as a new tonic color.
+      const newI = t(state.root,1);
+      return {
+        role:'I',
+        root:newI,
+        key:newI,
+        quality:'maj7',
+        label:'New I +½',
+        pivot:true
+      };
+    }
+  }
+
+  if(state.role === 'I'){
+    if(rand() < minorProb){
+      return {
+        role:'ii',
+        root:state.root,
+        key:t(state.root,-2),
+        quality:'m7',
+        label:'new ii',
+        phraseStart:true
+      };
+    } else {
+      return {
+        role:'ii',
+        root:t(state.root,1),
+        key:t(state.root,-1),
+        quality:'m7b5',
+        label:'new iiø +½',
+        phraseStart:true
+      };
+    }
+  }
+}
+
+function generate(){
+  stopPlayback();
+  const len = Math.max(6, Math.min(128, Number(document.getElementById('length').value)||36));
+  let state = initialState();
+  progression = [];
+  for(let i=0;i<len;i++){
+    if(state.role === 'ii') state.phraseStart = true;
+    progression.push({...state, symbol:chordSymbol(state)});
+    state = nextChord(state);
+  }
+  render();
+  statusEl.textContent = 'Generated ' + progression.length + ' chords.';
+}
+
+function render(){
+  progressionEl.innerHTML = '';
+  progression.forEach((ch,i)=>{
+    const div = document.createElement('div');
+    div.className = 'chord ' + ch.role + (ch.pivot ? ' pivot' : '');
+    div.id = 'chord-' + i;
+    div.innerHTML = `<div class="symbol">${ch.symbol}</div><div class="role">${ch.label || ch.role}</div>`;
+    progressionEl.appendChild(div);
+  });
+}
+
+function setActive(i){
+  if(activeIndex >= 0){
+    const old = document.getElementById('chord-' + activeIndex);
+    if(old) old.classList.remove('active');
+  }
+  activeIndex = i;
+  const el = document.getElementById('chord-' + i);
+  if(el) el.classList.add('active');
+}
+
+function ensureAudio(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function midiToFreq(m){ return 440 * Math.pow(2,(m-69)/12); }
+function pcToMidi(pc, octave=4){ return 12*(octave+1)+mod(pc,12); }
+function intervalsForQuality(q){
+  if(q==='maj7') return [0,4,7,11];
+  if(q==='m7') return [0,3,7,10];
+  if(q==='7') return [0,4,7,10];
+  if(q==='7b9') return [0,4,7,10,13];
+  if(q==='m7b5') return [0,3,6,10];
+  if(q==='m') return [0,3,7,10];
+  return [0,4,7];
+}
+function scheduleNote(midi, start, dur, gain=0.12, type='sine'){
+  const ctx = ensureAudio();
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(midiToFreq(midi), start);
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(gain, start+0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, start+dur);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start+dur+0.03);
+}
+function scheduleChord(ch, start, dur=0.85, gain=0.04){
+  const base = pcToMidi(ch.root,4);
+  intervalsForQuality(ch.quality).forEach((int,idx)=>{
+    scheduleNote(base+int+(idx>3?-12:0), start, dur, gain, 'triangle');
+  });
+}
+function scheduleBass(ch, start, beat, mode){
+  const root = pcToMidi(ch.root,2);
+  const fifth = root + 7;
+  if(mode==='oompah'){
+    scheduleNote(root, start, beat*0.45, 0.13, 'sine');
+    scheduleNote(fifth, start+beat*2, beat*0.45, 0.12, 'sine');
+  } else if(mode==='bossa'){
+    scheduleNote(root, start, beat*0.55, 0.13, 'sine');
+    scheduleNote(fifth, start+beat*1.5, beat*0.45, 0.11, 'sine');
+    scheduleNote(fifth, start+beat*2, beat*0.45, 0.11, 'sine');
+  }
+}
+function chordHitsForBossa(phraseStep){
+  // 3-2 clave-like two-bar phrase, restarted at every ii/iiø.
+  // For one chord per bar, even phraseStep = bar 1 hits; odd = bar 2 hits.
+  return (phraseStep % 2 === 0) ? [0,1.5,3] : [1,2];
+}
+
+function play(mode){
+  if(!progression.length) generate();
+  stopPlayback(false);
+  const ctx = ensureAudio();
+  const tempo = Number(document.getElementById('tempo').value)||112;
+  const beat = 60/tempo;
+  const bar = beat*4;
+  const startAt = ctx.currentTime + 0.08;
+  let phraseStep = 0;
+  statusEl.textContent = 'Playing: ' + mode;
+
+  progression.forEach((ch,i)=>{
+    const st = startAt + i*bar;
+    timers.push(setTimeout(()=>setActive(i), Math.max(0,(st-ctx.currentTime)*1000)));
+
+    if(mode==='chords'){
+      scheduleChord(ch, st, bar*0.9, 0.05);
+    }
+    if(mode==='oompah'){
+      scheduleBass(ch, st, beat, 'oompah');
+      scheduleChord(ch, st+beat, beat*0.7, 0.035);
+      scheduleChord(ch, st+beat*3, beat*0.7, 0.035);
+    }
+    if(mode==='bossa'){
+      if(ch.role === 'ii') phraseStep = 0;
+      scheduleBass(ch, st, beat, 'bossa');
+      chordHitsForBossa(phraseStep).forEach(offsetBeat=>{
+        scheduleChord(ch, st+beat*offsetBeat, beat*0.45, 0.032);
+      });
+      phraseStep++;
+    }
+  });
+  timers.push(setTimeout(()=>{
+    statusEl.textContent = 'Playback finished.';
+    setActive(-1);
+  }, progression.length*bar*1000 + 200));
+}
+function stopPlayback(update=true){
+  timers.forEach(clearTimeout);
+  timers=[];
+  setActive(-1);
+  if(audioCtx){
+    try{ audioCtx.close(); }catch(e){}
+    audioCtx=null;
+  }
+  if(update) statusEl.textContent = 'Stopped.';
+}
+
+document.getElementById('generateBtn').addEventListener('click', generate);
+document.getElementById('chordsBtn').addEventListener('click', ()=>play('chords'));
+document.getElementById('oompahBtn').addEventListener('click', ()=>play('oompah'));
+document.getElementById('bossaBtn').addEventListener('click', ()=>play('bossa'));
+document.getElementById('stopBtn').addEventListener('click', ()=>stopPlayback());
+
+initControls();
+generate();
+</script>
+</body>
+</html>
